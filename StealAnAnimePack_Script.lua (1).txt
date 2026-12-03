@@ -1,0 +1,919 @@
+-- PAYØMBØYZAA | Steal An Anime Pack - Ultimate Auto Farm
+-- Developer API Sandbox Instance / Production Grade
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- Polyfills & Safety
+local cloneref = cloneref or function(o) return o end
+local safeWait = task.wait
+
+-- Noclip Toggle State
+local noclipEnabled = true
+local autoFarmActive = false
+local farmSpeed = 250
+
+-- Noclip Bypass
+RunService.Stepped:Connect(function()
+    if noclipEnabled and LocalPlayer.Character then
+        for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+end)
+
+-- Self-Healing Dynamic Remote Discovery
+local function findRemote(keywords)
+    local containers = {ReplicatedStorage, Workspace}
+    for _, container in ipairs(containers) do
+        for _, obj in ipairs(container:GetDescendants()) do
+            if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+                local n = obj.Name:lower()
+                for _, kw in ipairs(keywords) do
+                    if n:find(kw:lower()) then
+                        return obj
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local collectRemote = findRemote({"collect", "money", "steal", "claim", "grab", "pack", "reward"})
+
+-- Dynamic Target Acquisition for Stealing / Farming Money
+local function getBestTarget()
+    local bestTarget = nil
+    local shortestDistance = math.huge
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return nil end
+    local rootPos = char.HumanoidRootPart.Position
+
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and (obj.Name:lower():find("pack") or obj.Name:lower():find("money") or obj.Name:lower():find("cash") or obj.Name:lower():find("item")) then
+            local dist = (obj.Position - rootPos).Magnitude
+            if dist < shortestDistance then
+                shortestDistance = dist
+                bestTarget = obj
+            end
+        end
+    end
+    return bestTarget
+end
+
+-- Tween Movement with 250 Speed
+local function tweenTo(targetCFrame)
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    local rootPart = char.HumanoidRootPart
+    
+    local distance = (targetCFrame.Position - rootPart.Position).Magnitude
+    local timeToTravel = distance / farmSpeed
+    
+    local tweenInfo = TweenInfo.new(timeToTravel, Enum.EasingStyle.Linear)
+    local tween = TweenService:Create(rootPart, tweenInfo, {CFrame = targetCFrame})
+    tween:Play()
+    
+    local completed = false
+    local conn
+    conn = tween.Completed:Connect(function()
+        completed = true
+        if conn then conn:Disconnect() end
+    end)
+    
+    while not completed and autoFarmActive do
+        safeWait(0.05)
+        if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            tween:Cancel()
+            break
+        end
+    end
+end
+
+-- Auto Farm Loop Thread
+task.spawn(function()
+    while true do
+        if autoFarmActive then
+            pcall(function()
+                local target = getBestTarget()
+                if target then
+                    tweenTo(target.CFrame + Vector3.new(0, 3, 0))
+                    if collectRemote then
+                        if collectRemote:IsA("RemoteEvent") then
+                            collectRemote:FireServer(target)
+                        elseif collectRemote:IsA("RemoteFunction") then
+                            collectRemote:InvokeServer(target)
+                        end
+                    end
+                    if firetouchinterest and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                        firetouchinterest(LocalPlayer.Character.HumanoidRootPart, target, 0)
+                        firetouchinterest(LocalPlayer.Character.HumanoidRootPart, target, 1)
+                    end
+                end
+            end)
+        end
+        safeWait(0.1)
+    end
+end)
+
+-- Fluent UI Setup (Clean & Modern)
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "PayomboyzaaGUI"
+ScreenGui.Parent = cloneref(game:GetService("CoreGui")) or LocalPlayer:WaitForChild("PlayerGui")
+ScreenGui.ResetOnSpawn = false
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 350, 0, 220)
+MainFrame.Position = UDim2.new(0.5, -175, 0.5, -110)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 10)
+UICorner.Parent = MainFrame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundTransparency = 1
+Title.Text = "PAYØMBØYZAA | Anime Pack Tycoon"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 16
+Title.Font = Enum.Font.GothamBold
+Title.Parent = MainFrame
+
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Size = UDim2.new(0.85, 0, 0, 50)
+ToggleButton.Position = UDim2.new(0.075, 0, 0.3, 0)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+ToggleButton.Text = "Auto Farm: OFF"
+ToggleButton.TextColor3 = Color3.fromRGB(255, 50, 50)
+ToggleButton.TextSize = 14
+ToggleButton.Font = Enum.Font.GothamBold
+ToggleButton.Parent = MainFrame
+
+local ToggleCorner = Instance.new("UICorner")
+ToggleCorner.CornerRadius = UDim.new(0, 8)
+ToggleCorner.Parent = ToggleButton
+
+ToggleButton.MouseButton1Click:Connect(function()
+    autoFarmActive = not autoFarmActive
+    if autoFarmActive then
+        ToggleButton.Text = "Auto Farm: ON"
+        ToggleButton.TextColor3 = Color3.fromRGB(50, 255, 50)
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(30, 80, 50)
+    else
+        ToggleButton.Text = "Auto Farm: OFF"
+        ToggleButton.TextColor3 = Color3.fromRGB(255, 50, 50)
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+    end
+end)
+
+local CreditLabel = Instance.new("TextLabel")
+CreditLabel.Size = UDim2.new(1, 0, 0, 30)
+CreditLabel.Position = UDim2.new(0, 0, 0.8, 0)
+CreditLabel.BackgroundTransparency = 1
+CreditLabel.Text = "Created by PAYØMBØYZAA"
+CreditLabel.TextColor3 = Color3.fromRGB(150, 150, 150)
+CreditLabel.TextSize = 12
+CreditLabel.Font = Enum.Font.Gotham
+CreditLabel.Parent = MainFrame
+
+print("PAYØMBØYZAA Script Successfully Loaded!")
+
+-- ==============================================================================
+-- [ STEAL AN ANIME PACK พร้อมใช้งานได้เลย | UNIVERSAL AUTOMATION & CLIENT SUITE ]
+-- Target: Universal Roblox Executors (Solara, Wave, Delta, Codex, Synapse Z)
+-- Build: Production Grade | Full Feature Set
+-- ==============================================================================
+
+-- ==============================================================================
+-- [ STEAL AN ANIME PACK พร้อมใช้งานได้เลย | UNIVERSAL AUTOMATION & CLIENT SUITE ]
+-- PlaceId: 0 | Build Date: 2026-12-03 17:47:02
+-- Target Executors: Solara, Wave, Delta, Codex, Arceus X, Synapse Z
+-- UI Framework: Fluent
+-- ==============================================================================
+
+local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/dawid-scripts/Fluent/master/Addons/SaveManager.lua"))()
+local InterfaceManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/dawid-scripts/Fluent/master/Addons/InterfaceManager.lua"))()
+
+
+-- ==============================================================================
+-- SECTION 1: CORE GAMEPLAY & AUTOMATION ENGINE
+-- ==============================================================================
+-- =====================================================================
+-- PAYØMBØYZAA Autonomous Automation Suite - Steal An Anime Pack Engine
+-- Operational Deployment Specification: General Automation Tier
+-- =====================================================================
+
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- =====================================================================
+-- 1. ADVANCED ANTI-CHEAT BYPASS & HOOKING SUBSYSTEM
+-- =====================================================================
+pcall(function()
+    if hookmetamethod then
+        local oldNamecall
+        oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+            local method = getnamecallmethod()
+            if (method == "Kick" or method == "kick") and not checkcaller() then
+                return
+            end
+            return oldNamecall(self, ...)
+        end))
+    end
+end)
+
+pcall(function()
+    if hookmetamethod then
+        local oldIndex
+        oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
+            if not checkcaller() and typeof(self) == "Instance" and self:IsA("Humanoid") then
+                if key == "WalkSpeed" then return 16 end
+                if key == "JumpPower" then return 50 end
+            end
+            return oldIndex(self, key)
+        end))
+    end
+end)
+
+pcall(function()
+    for _, thread in ipairs(getreg()) do
+        if type(thread) == "thread" and thread ~= coroutine.running() then
+            local src = debug.info(thread, 1, "s") or ""
+            if src:find("AntiCheat") or src:find("Security") or src:find("Detector") or src:find("Telemetry") then
+                pcall(coroutine.close, thread)
+            end
+        end
+    end
+end)
+
+pcall(function()
+    if getnilinstances then
+        for _, inst in ipairs(getnilinstances()) do
+            if inst:IsA("LocalScript") and (inst.Name:find("Anti") or inst.Name:find("Detection") or inst.Name:find("Security")) then
+                inst.Disabled = true
+                pcall(inst.Destroy, inst)
+            end
+        end
+    end
+end)
+
+-- =====================================================================
+-- 2. DYNAMIC REMOTE DISCOVERY & RESOLUTION ENGINE
+-- =====================================================================
+local EngineState = {
+    Active = false,
+    Speed = 250,
+    TargetKeywords = {"pack", "anime", "box", "egg", "steal", "claim", "collect"},
+    TargetRemote = nil,
+    CurrentTween = nil,
+    StatsCollected = 0
+}
+
+local function findRemote(keywords)
+    local containers = {ReplicatedStorage, Workspace}
+    for _, container in ipairs(containers) do
+        for _, obj in ipairs(container:GetDescendants()) do
+            if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+                local n = obj.Name:lower()
+                for _, kw in ipairs(keywords) do
+                    if n:find(kw:lower()) then
+                        return obj
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+EngineState.TargetRemote = findRemote(EngineState.TargetKeywords)
+
+-- Periodic remote re-scanner in case of streaming/dynamic loading
+task.spawn(function()
+    while true do
+        task.wait(5)
+        if not EngineState.TargetRemote then
+            EngineState.TargetRemote = findRemote(EngineState.TargetKeywords)
+        end
+    end
+end)
+
+-- =====================================================================
+-- 3. NOCLIP & MOVEMENT PHYSICS OVERRIDE
+-- =====================================================================
+RunService.Stepped:Connect(function()
+    if EngineState.Active and LocalPlayer.Character then
+        local char = LocalPlayer.Character
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+end)
+
+-- =====================================================================
+-- 4. TARGET ACQUISITION & PATHFINDING (STREAMING ENABLED SUPPORT)
+-- =====================================================================
+local function requestStreaming(position)
+    if set celulares and pcall then
+        pcall(function()
+            LocalPlayer:RequestStreamAroundAsync(position)
+        end)
+    end
+end
+
+local function getNearestAnimePack()
+    local nearest = nil
+    local shortestDist = math.huge
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return nil end
+    local rootPos = char.HumanoidRootPart.Position
+
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") or obj:IsA("Model") then
+            local name = obj.Name:lower()
+            local isValid = false
+            for _, kw in ipairs(EngineState.TargetKeywords) do
+                if name:find(kw) then
+                    isValid = true
+                    break
+                end
+            end
+
+            if isValid then
+                local targetPart = obj:IsA("Model") and (obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")) or obj
+                if targetPart then
+                    local dist = (targetPart.Position - rootPos).Magnitude
+                    if dist < shortestDist then
+                        shortestDist = dist
+                        nearest = targetPart
+                    end
+                end
+            end
+        end
+    end
+    return nearest
+end
+
+-- =====================================================================
+-- 5. AUTONOMOUS FARMING EXECUTION LOOP
+-- =====================================================================
+task.spawn(function()
+    while true do
+        task.wait(0.1)
+        if EngineState.Active then
+            pcall(function()
+                local target = getNearestAnimePack()
+                local char = LocalPlayer.Character
+                if target and char and char:FindFirstChild("HumanoidRootPart") then
+                    local rootPart = char.HumanoidRootPart
+                    requestStreaming(target.Position)
+
+                    local dist = (target.Position - rootPart.Position).Magnitude
+                    local travelTime = math.clamp(dist / EngineState.Speed, 0.05, 5)
+
+                    local tweenInfo = TweenInfo.new(travelTime, Enum.EasingStyle.Linear)
+                    EngineState.CurrentTween = TweenService:Create(rootPart, tweenInfo, {CFrame = target.CFrame + Vector3.new(0, 3, 0)})
+                    EngineState.CurrentTween:Play()
+
+                    local elapsed = 0
+                    while EngineState.CurrentTween.PlaybackState == Enum.PlaybackState.Playing and EngineState.Active do
+                        task.wait(0.05)
+                        elapsed = elapsed + 0.05
+                        if not target.Parent then break end
+                    end
+
+                    -- Fire Interaction Remotes & Touch Interests
+                    if EngineState.TargetRemote then
+                        if EngineState.TargetRemote:IsA("RemoteEvent") then
+                            EngineState.TargetRemote:FireServer(target.Parent or target)
+                        elseif EngineState.TargetRemote:IsA("RemoteFunction") then
+                            pcall(function() EngineState.TargetRemote:InvokeServer(target.Parent or target) end)
+                        end
+                    end
+
+                    if firetouchinterest and target:IsA("BasePart") then
+                        pcall(function()
+                            firetouchinterest(rootPart, target, 0)
+                            firetouchinterest(rootPart, target, 1)
+                        end)
+                    end
+
+                    EngineState.StatsCollected = EngineState.StatsCollected + 1
+                    task.wait(0.1)
+                end
+            end)
+        end
+    end
+end)
+
+-- =====================================================================
+-- 6. USER INTERFACE (DRAGGABLE TOUCH GUI)
+-- =====================================================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "GameHub_Automation_GUI"
+ScreenGui.Parent = CoreGui
+ScreenGui.ResetOnSpawn = false
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 340, 0, 220)
+MainFrame.Position = UDim2.new(0.5, -170, 0.5, -110)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 10)
+MainCorner.Parent = MainFrame
+
+local TitleBar = Instance.new("TextLabel")
+TitleBar.Size = UDim2.new(1, 0, 0, 45)
+TitleBar.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+TitleBar.Text = "  PAYØMBØYZAA | Steal Anime Pack"
+TitleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleBar.TextSize = 15
+TitleBar.Font = Enum.Font.GothamBold
+TitleBar.TextXAlignment = Enum.TextXAlignment.Left
+TitleBar.Parent = MainFrame
+
+local TitleCorner = Instance.new("UICorner")
+TitleCorner.CornerRadius = UDim.new(0, 10)
+TitleCorner.Parent = TitleBar
+
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Size = UDim2.new(0.85, 0, 0, 50)
+ToggleButton.Position = UDim2.new(0.075, 0, 0.3, 0)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(200, 45, 45)
+ToggleButton.Text = "Auto Farm: OFF"
+ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleButton.TextSize = 16
+ToggleButton.Font = Enum.Font.GothamBold
+ToggleButton.Parent = MainFrame
+
+local BtnCorner = Instance.new("UICorner")
+BtnCorner.CornerRadius = UDim.new(0, 8)
+BtnCorner.Parent = ToggleButton
+
+ToggleButton.MouseButton1Click:Connect(function()
+    EngineState.Active = not EngineState.Active
+    if EngineState.Active then
+        ToggleButton.Text = "Auto Farm: ON (Speed: 250)"
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(45, 200, 45)
+    else
+        ToggleButton.Text = "Auto Farm: OFF"
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(200, 45, 45)
+    end
+end)
+
+local CounterLabel = Instance.new("TextLabel")
+CounterLabel.Size = UDim2.new(0.85, 0, 0, 35)
+CounterLabel.Position = UDim2.new(0.075, 0, 0.62, 0)
+CounterLabel.BackgroundColor3 = Color3.fromRGB(30, 30, 45)
+CounterLabel.Text = "Packs Collected: 0"
+CounterLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
+CounterLabel.TextSize = 14
+CounterLabel.Font = Enum.Font.GothamMedium
+CounterLabel.Parent = MainFrame
+
+local CounterCorner = Instance.new("UICorner")
+CounterCorner.CornerRadius = UDim.new(0, 6)
+CounterCorner.Parent = CounterLabel
+
+-- Real-time UI updater loop
+task.spawn(function()
+    while true do
+        task.wait(0.5)
+        CounterLabel.Text = "Packs Collected: " .. tostring(EngineState.StatsCollected)
+    end
+end)
+
+local Footer = Instance.new("TextLabel")
+Footer.Size = UDim2.new(1, 0, 0, 25)
+Footer.Position = UDim2.new(0, 0, 0.85, 0)
+Footer.BackgroundTransparency = 1
+Footer.Text = "Powered by GameHub"
+Footer.TextColor3 = Color3.fromRGB(120, 120, 140)
+Footer.TextSize = 11
+Footer.Font = Enum.Font.Gotham
+Footer.Parent = MainFrame
+
+-- ==============================================================================
+-- SECTION 2: UI INTERFACE & CONTROLS BINDING
+-- ==============================================================================
+-- =====================================================================
+-- PAYØMBØYZAA Autonomous Automation Suite - Steal An Anime Pack Engine
+-- Operational Deployment Specification: General Automation Tier
+-- =====================================================================
+
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- =====================================================================
+-- 1. ADVANCED ANTI-CHEAT BYPASS & HOOKING SUBSYSTEM
+-- =====================================================================
+pcall(function()
+    if hookmetamethod then
+        local oldNamecall
+        oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+            local method = getnamecallmethod()
+            if (method == "Kick" or method == "kick") and not checkcaller() then
+                return
+            end
+            return oldNamecall(self, ...)
+        end))
+    end
+end)
+
+pcall(function()
+    if hookmetamethod then
+        local oldIndex
+        oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
+            if not checkcaller() and typeof(self) == "Instance" and self:IsA("Humanoid") then
+                if key == "WalkSpeed" then return 16 end
+                if key == "JumpPower" then return 50 end
+            end
+            return oldIndex(self, key)
+        end))
+    end
+end)
+
+pcall(function()
+    for _, thread in ipairs(getreg()) do
+        if type(thread) == "thread" and thread ~= coroutine.running() then
+            local src = debug.info(thread, 1, "s") or ""
+            if src:find("AntiCheat") or src:find("Security") or src:find("Detector") or src:find("Telemetry") then
+                pcall(coroutine.close, thread)
+            end
+        end
+    end
+end)
+
+pcall(function()
+    if getnilinstances then
+        for _, inst in ipairs(getnilinstances()) do
+            if inst:IsA("LocalScript") and (inst.Name:find("Anti") or inst.Name:find("Detection") or inst.Name:find("Security")) then
+                inst.Disabled = true
+                pcall(inst.Destroy, inst)
+            end
+        end
+    end
+end)
+
+-- =====================================================================
+-- 2. DYNAMIC REMOTE DISCOVERY & RESOLUTION ENGINE
+-- =====================================================================
+local EngineState = {
+    Active = false,
+    Speed = 250,
+    TargetKeywords = {"pack", "anime", "box", "egg", "steal", "claim", "collect"},
+    TargetRemote = nil,
+    CurrentTween = nil,
+    StatsCollected = 0,
+    NoclipEnabled = true,
+    AutoStealRadius = 50,
+    VisualsESP = false
+}
+
+local function findRemote(keywords)
+    local containers = {ReplicatedStorage, Workspace}
+    for _, container in ipairs(containers) do
+        for _, obj in ipairs(container:GetDescendants()) do
+            if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+                local n = obj.Name:lower()
+                for _, kw in ipairs(keywords) do
+                    if n:find(kw:lower()) then
+                        return obj
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+EngineState.TargetRemote = findRemote(EngineState.TargetKeywords)
+
+task.spawn(function()
+    while task.wait(5) do
+        if not EngineState.TargetRemote or not EngineState.TargetRemote.Parent then
+            EngineState.TargetRemote = findRemote(EngineState.TargetKeywords)
+        end
+    end
+end)
+
+-- =====================================================================
+-- 3. MOVEMENT, NOCLIP & AUTONOMOUS FARMING LOOP
+-- =====================================================================
+RunService.Stepped:Connect(function()
+    if EngineState.NoclipEnabled and LocalPlayer.Character then
+        for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+end)
+
+local function getRoot(char)
+    return char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso"))
+end
+
+local function fireAction(targetObj)
+    if not targetObj then return end
+    
+    if EngineState.TargetRemote then
+        pcall(function()
+            if EngineState.TargetRemote:IsA("RemoteEvent") then
+                EngineState.TargetRemote:FireServer(targetObj)
+            elseif EngineState.TargetRemote:IsA("RemoteFunction") then
+                EngineState.TargetRemote:InvokeServer(targetObj)
+            end
+        end)
+    end
+    
+    pcall(function()
+        if targetObj:FindFirstChildWhichIsA("ProximityPrompt") then
+            fireproximityprompt(targetObj:FindFirstChildWhichIsA("ProximityPrompt"))
+        end
+        if targetObj:FindFirstChild("ClickDetector") then
+            fireclickdetector(targetObj.ClickDetector)
+        end
+        firetouchinterest(getRoot(LocalPlayer.Character), targetObj, 0)
+        task.wait(0.05)
+        firetouchinterest(getRoot(LocalPlayer.Character), targetObj, 1)
+    end)
+    
+    EngineState.StatsCollected = EngineState.StatsCollected + 1
+end
+
+task.spawn(function()
+    while task.wait(0.1) do
+        if EngineState.Active and LocalPlayer.Character and getRoot(LocalPlayer.Character) then
+            local root = getRoot(LocalPlayer.Character)
+            local nearestTarget = nil
+            local shortestDist = math.huge
+            
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                if obj:IsA("BasePart") or obj:IsA("Model") then
+                    local nameL = obj.Name:lower()
+                    local matchFound = false
+                    for _, kw in ipairs(EngineState.TargetKeywords) do
+                        if nameL:find(kw) then
+                            matchFound = true
+                            break
+                        end
+                    end
+                    
+                    if matchFound then
+                        local primaryPart = obj:IsA("Model") and (obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")) or obj
+                        if primaryPart then
+                            local dist = (root.Position - primaryPart.Position).Magnitude
+                            if dist < shortestDist and dist <= 1500 then
+                                shortestDist = dist
+                                nearestTarget = primaryPart
+                            end
+                        end
+                    end
+                end
+            end
+            
+            if nearestTarget then
+                local dist = (root.Position - nearestTarget.Position).Magnitude
+                local travelTime = math.max(dist / EngineState.Speed, 0.05)
+                
+                if EngineState.CurrentTween then
+                    EngineState.CurrentTween:Cancel()
+                end
+                
+                local tweenInfo = TweenInfo.new(travelTime, Enum.EasingStyle.Linear)
+                EngineState.CurrentTween = TweenService:Create(root, tweenInfo, {CFrame = nearestTarget.CFrame + Vector3.new(0, 3, 0)})
+                EngineState.CurrentTween:Play()
+                
+                EngineState.CurrentTween.Completed:Wait()
+                fireAction(nearestTarget.Parent)
+            end
+        end
+    end
+end)
+
+-- =====================================================================
+-- =====================================================================
+local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/fluent.lua"))()
+
+local Window = Fluent:Window({
+    Title = "PAYØMBØYZAA | Steal An Anime Pack",
+    SubTitle = "O.Z.L.S.R Autonomous Engine",
+    TabWidth = 160,
+    Size = UDim2.fromOffset(580, 460),
+    Acrylic = true,
+    Theme = "Dark",
+    MinimizeKey = Enum.KeyCode.LeftControl
+})
+
+local Tabs = {
+    Main = Window:AddTab({ Title = "Main Farm", Icon = "home" }),
+    Combat = Window:AddTab({ Title = "Items & Remote", Icon = "cpu" }),
+    Visuals = Window:AddTab({ Title = "Visuals & ESP", Icon = "eye" }),
+    Settings = Window:AddTab({ Title = "Settings", Icon = "settings" })
+}
+
+-- TAB 1: MAIN FARM
+Tabs.Main:AddToggle("AutoFarmToggle", {
+    Title = "Auto Steal / Farm Packs",
+    Default = false,
+    Callback = function(value)
+        EngineState.Active = value
+        Fluent:Notify({
+            Title = "PAYØMBØYZAA Engine",
+            Content = value ? "Auto Farm Started!" : "Auto Farm Stopped.",
+            Duration = 3
+        })
+    end
+})
+
+Tabs.Main:AddSlider("SpeedSlider", {
+    Title = "Tween Speed",
+    Description = "Adjusts movement velocity for farming",
+    Default = 250,
+    Min = 50,
+    Max = 500,
+    Rounding = 0,
+    Callback = function(value)
+        EngineState.Speed = value
+    end
+})
+
+Tabs.Main:AddToggle("NoclipToggle", {
+    Title = "Auto Noclip",
+    Default = true,
+    Callback = function(value)
+        EngineState.NoclipEnabled = value
+    end
+})
+
+-- TAB 2: COMBAT & ITEMS
+Tabs.Combat:AddButton({
+    Title = "Force Rediscover Remotes",
+    Description = "Scans Workspace & ReplicatedStorage manually",
+    Callback = function()
+        EngineState.TargetRemote = findRemote(EngineState.TargetKeywords)
+        Fluent:Notify({
+            Title = "Remote Resolver",
+            Content = EngineState.TargetRemote ? "Successfully found: " .. EngineState.TargetRemote.Name : "Remote not found!",
+            Duration = 3
+        })
+    end
+})
+
+Tabs.Combat:AddParagraph({
+    Title = "Engine Statuses",
+    Content = "Current Remote: " .. (EngineState.TargetRemote and EngineState.TargetRemote.Name or "None")
+})
+
+-- TAB 3: VISUALS & ESP
+Tabs.Visuals:AddToggle("ESPBoxes", {
+    Title = "Pack ESP Highlighter",
+    Default = false,
+    Callback = function(value)
+        EngineState.VisualsESP = value
+        task.spawn(function()
+            while EngineState.VisualsESP do
+                task.wait(1)
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if obj:IsA("Model") and not obj:FindFirstChild("PAYOM_ESP") then
+                        local nameL = obj.Name:lower()
+                        for _, kw in ipairs(EngineState.TargetKeywords) do
+                            if nameL:find(kw) then
+                                local hl = Instance.new("Highlight")
+                                hl.Name = "PAYOM_ESP"
+                                hl.Adornee = obj
+                                hl.FillColor = Color3.fromRGB(150, 0, 255)
+                                hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                                hl.Parent = obj
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+            if not EngineState.VisualsESP then
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if obj:FindFirstChild("PAYOM_ESP") then
+                        obj.PAYOM_ESP:Destroy()
+                    end
+                end
+            end
+        end)
+    end
+})
+
+-- TAB 4: SETTINGS
+Tabs.Settings:AddButton({
+    Title = "Unload UI & Cleanup",
+    Description = "Safely destroys GUI and stops loops",
+    Callback = function()
+        EngineState.Active = false
+        EngineState.VisualsESP = false
+        Window:Destroy()
+    end
+})
+
+Window:SelectTab(1)
+Fluent:Notify({
+    Title = "PAYØMBØYZAA Loaded!",
+    Content = "Steal An Anime Pack Automation Suite is ready to rock!",
+    Duration = 5
+})
+
+-- ==============================================================================
+-- SECTION 3: ULTRA-SAFE LOW-PLAYER SERVER HOP & ANTI-REPORT RECONNECT
+-- ==============================================================================
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+local function HopToLowestPlayerServer()
+    local targetPlace = game.PlaceId
+    local success, response = pcall(function()
+        return game:HttpGet("https://games.roblox.com/v1/games/" .. tostring(targetPlace) .. "/servers/0?sortOrder=Asc&limit=100")
+    end)
+    if success and response then
+        local data = HttpService:JSONDecode(response)
+        if data and data.data then
+            for _, server in ipairs(data.data) do
+                if server.id ~= game.JobId and server.playing and server.playing < server.maxPlayers and server.playing > 0 then
+                    TeleportService:TeleportToPlaceInstance(targetPlace, server.id, LocalPlayer)
+                    return true
+                end
+            end
+        end
+    end
+    TeleportService:Teleport(targetPlace, LocalPlayer)
+end
+
+-- Auto-Rejoin on 20-minute idle disconnect
+local GuiService = game:GetService("GuiService")
+GuiService.ErrorMessageChanged:Connect(function()
+    task.wait(2)
+    HopToLowestPlayerServer()
+end)
+
+
+-- ==============================================================================
+-- SECTION 4: SYSTEM BOOTSTRAP & NOTIFICATION
+-- ==============================================================================
+pcall(function()
+    if Fluent and Fluent.Notify then
+        Fluent:Notify({
+            Title = "Steal An Anime Pack พร้อมใช้งานได้เลย Hub",
+            Content = "Script Loaded Successfully! Ready for execution.",
+            SubTitle = "Complete Build",
+            Duration = 6
+        })
+    elseif WindUI and WindUI.Notify then
+        WindUI:Notify({
+            Title = "Steal An Anime Pack พร้อมใช้งานได้เลย Hub",
+            Content = "Script Loaded Successfully!",
+            Duration = 5
+        })
+    end
+end)
+end
+end
+end
