@@ -1,0 +1,482 @@
+--[[ ══════════════════════════════════════════════════════════════
+     ANIME PIXEL LEGENDS  ·  2K HUB
+     Story / Dungeon / Raid / Rush / Elem / WorldBoss / Summon / Gear
+     ══════════════════════════════════════════════════════════════ ]]
+if getgenv().TwoK then pcall(getgenv().TwoK.Stop) end
+local Hub = { Running = true, Flags = {}, Conns = {}, Cache = {}, st = {} }
+getgenv().TwoK = Hub
+
+local Players   = game:GetService("Players")
+local RS        = game:GetService("ReplicatedStorage")
+local TPS       = game:GetService("TeleportService")
+local LP        = Players.LocalPlayer
+local Remotes   = RS:WaitForChild("Remotes", 30)
+
+local function mod(p) local ok, m = pcall(require, p) return ok and m or {} end
+local Story    = mod(RS.Shared.Story)
+local DMod     = mod(RS.Shared.Dungeon)
+local RMod     = mod(RS.Shared.Raid)
+local BMod     = mod(RS.Shared.BossRush)
+local EMod     = mod(RS.Shared.ElemRush)
+local WMod     = mod(RS.Shared.WorldBoss)
+local EquipMod = mod(RS.Shared.Equip)
+
+local function R(n) return Remotes:FindFirstChild(n) end
+local Setting  = R("Setting")
+local storyRF  = R("Story")
+local dungRF   = R("Dungeon")
+local rushRF   = R("Rush")
+local raidRF   = R("Raid")
+local elemRF   = R("Elem")
+local wbRF     = R("WorldBoss")
+local rollRF   = R("Roll")
+local claimRF  = R("Claim")
+local lvlRF    = R("Level")
+local gearRF   = R("Gear")
+local socialRF = R("Social")
+local guildRF  = R("Guild")
+
+local function log(s) print("[2K] " .. tostring(s)) end
+local function notify(t, txt)
+    if Hub.UI then pcall(function() Hub.UI:Notify({ Title = t, Text = txt, Duration = 3 }) end) end
+end
+
+-- ── safe invoke -------------------------------------------------
+local function invoke(rf, ...)
+    if not rf then return false, "no remote" end
+    local a = table.pack(...)
+    local ok, res = pcall(function() return rf:InvokeServer(table.unpack(a, 1, a.n)) end)
+    if not ok then return false, tostring(res) end
+    if type(res) == "table" then return res.ok ~= false, res end
+    return res ~= false and res ~= nil, res
+end
+
+-- adaptive action resolver: จำ action ที่ผ่านแล้วใช้ซ้ำ
+local function smart(rf, tag, sets)
+    if not rf then return false end
+    local c = Hub.Cache[tag]
+    if c then
+        local ok, res = invoke(rf, table.unpack(c, 1, c.n))
+        if ok then return true, res end
+        Hub.Cache[tag] = nil
+    end
+    for _, s in ipairs(sets) do
+        if not Hub.Running then return false end
+        local a = table.pack(table.unpack(s, 1, s.n))
+        local ok, res = invoke(rf, table.unpack(a, 1, a.n))
+        if ok then Hub.Cache[tag] = a; return true, res end
+        task.wait(0.08)
+    end
+    return false
+end
+
+local function evFire(name, ...)
+    local e = R(name)
+    if not e or not e:IsA("RemoteEvent") then return false end
+    local a = table.pack(...)
+    return (pcall(function() e:FireServer(table.unpack(a, 1, a.n)) end))
+end
+
+-- ── save/data table (synced by Remotes.Data) --------------------
+local D = nil
+local function data()
+    if D then return D end
+    pcall(function()
+        local n = 0
+        for _, v in ipairs(getgc(true)) do
+            n = n + 1
+            if n > 250000 then break end
+            if type(v) == "table" and rawget(v, "gems") ~= nil and rawget(v, "owned") ~= nil then D = v; return end
+        end
+    end)
+    return D
+end
+
+local dConn = R("Data")
+if dConn then
+    Hub.Conns[#Hub.Conns+1] = dConn.OnClientEvent:Connect(function(...)
+        local a = table.pack(...)
+        for i = 1, a.n do
+            local v = a[i]
+            if type(v) == "table" and v.gems and v.owned then D = v end
+        end
+    end)
+end
+
+local PerChapter = tonumber(Story.PerChapter) or 20
+local function chStage(ch) return (math.clamp(ch or 1, 1, 20) - 1) * PerChapter + 1 end
+
+-- ── UI ─────────────────────────────────────────────────────────
+local UI = loadstring(game:HttpGet("https://ai.zeinstore.xyz/prism.luau"))()
+Hub.UI = UI
+UI:SetTitle("2K | Anime Pixel Legends")
+
+function Hub.Stop()
+    Hub.Running = false
+    for _, c in ipairs(Hub.Conns) do pcall(function() c:Disconnect() end) end
+    Hub.Conns = {}
+    pcall(function() UI:Destroy() end)
+end
+
+-- ══════════════ 1. AUTO PLAY / STAGE ══════════════
+local TPlay = UI:Tab("AUTO PLAY")
+local S1 = TPlay:Section("STORY / CHAPTER")
+S1:Toggle({ Name = "Auto Chapter (Play All Stages)", Desc = "storyAuto + start chapter ที่เลือก", Default = false,
+    Callback = function(v) Hub.Flags.Story = v end })
+S1:Dropdown({ Name = "Chapter Range", Options = { "1-9", "1", "2", "3", "4", "5", "6", "7", "8", "9" }, Default = "1-9",
+    Callback = function(v) Hub.Flags.ChFrom = tonumber(v) or 1 end })
+S1:Dropdown({ Name = "Difficulty", Options = { "Normal", "Hard", "Nightmare" }, Default = "Normal",
+    Callback = function(v) Hub.Flags.Diff = (v == "Hard" and 2) or (v == "Nightmare" and 3) or 1 end })
+S1:Toggle({ Name = "Auto Next Stage", Desc = "ไปด่านถัดไปอัตโนมัติ (storyAuto)", Default = false,
+    Callback = function(v) Hub.Flags.NextStage = v; evFire("Setting", "storyAuto", v and true or false) end })
+S1:Toggle({ Name = "Repeat Current Stage", Default = false,
+    Callback = function(v) if v then evFire("Setting", "storyAuto", "repeat") else evFire("Setting", "storyAuto", false) end end })
+S1:Toggle({ Name = "Auto Play Infinite", Desc = "เริ่ม stage 0 = infinite mode", Default = false,
+    Callback = function(v)
+        Hub.Flags.Infinite = v
+        if v then
+            evFire("Setting", "storyAuto", true)
+            local ok = invoke(storyRF, "start", 0, Hub.Flags.Diff or 1)
+            log("infinite start -> " .. tostring(ok))
+        end
+    end })
+S1:Slider({ Name = "Restart Delay (s)", Min = 8, Max = 60, Step = 1, Default = 20,
+    Callback = function(v) Hub.Flags.Restart = v end })
+
+local S2 = TPlay:Section("DUNGEON / RAID / RUSH / BOSS")
+S2:Toggle({ Name = "Auto Play All Dungeons (All Waves)", Desc = "solo -> begin -> pick boon/weapon", Default = false,
+    Callback = function(v) Hub.Flags.Dungeon = v end })
+S2:Toggle({ Name = "Auto Play Raids", Default = false,
+    Callback = function(v) Hub.Flags.Raid = v; evFire("Setting", "raidAuto", v) end })
+S2:Toggle({ Name = "Auto Play Boss Rush", Default = false,
+    Callback = function(v) Hub.Flags.Rush = v; evFire("Setting", "opt", { "rushAuto", v }) end })
+S2:Toggle({ Name = "Auto Play Elemental Rush", Default = false,
+    Callback = function(v) Hub.Flags.Elem = v end })
+S2:Toggle({ Name = "Auto Play World Boss", Default = false,
+    Callback = function(v) Hub.Flags.WB = v end })
+S2:Toggle({ Name = "Auto Play DPS Dummy", Default = false,
+    Callback = function(v) Hub.Flags.Dummy = v; if v then invoke(socialRF, "dummy") end end })
+S2:Toggle({ Name = "★ AUTO PLAY ALL STAGES (master)", Desc = "เปิดทุกโหมดด้านบนพร้อมกัน", Default = false,
+    Callback = function(v)
+        Hub.Flags.Story, Hub.Flags.Dungeon, Hub.Flags.Raid = v, v, v
+        Hub.Flags.Rush, Hub.Flags.Elem, Hub.Flags.WB, Hub.Flags.Dummy = v, v, v, v
+        evFire("Setting", "storyAuto", v and true or false)
+        evFire("Setting", "raidAuto", v)
+        evFire("Setting", "opt", { "rushAuto", v })
+        evFire("Setting", "auto", true)
+        notify("AUTO PLAY", v and "เปิดทุกโหมดแล้ว" or "ปิดทุกโหมดแล้ว")
+    end })
+
+-- ══════════════ 2. GAME SPEED & COMBAT ══════════════
+local TCom = UI:Tab("COMBAT")
+local S3 = TCom:Section("SPEED & BATTLE")
+S3:Slider({ Name = "Wave Speed (1x - 3x)", Min = 1, Max = 3, Step = 1, Default = 1, Suffix = "x",
+    Callback = function(v) Hub.Flags.Speed = v; evFire("Setting", "speed", v) end })
+S3:Toggle({ Name = "Auto Battle (server)", Default = true,
+    Callback = function(v) evFire("Setting", "auto", v) end })
+S3:Toggle({ Name = "Instant Wave Reset", Default = false,
+    Callback = function(v) evFire("Setting", "opt", { "waveReset", v and 1 or 0 }) end })
+S3:Toggle({ Name = "Hero Attack No Cost", Default = false,
+    Callback = function(v) Hub.Flags.NoCost = v end })
+S3:Toggle({ Name = "Hero Invincible", Default = false,
+    Callback = function(v) Hub.Flags.Invincible = v end })
+
+-- ══════════════ 3. HERO & EQUIPMENT ══════════════
+local THero = UI:Tab("HERO & GEAR")
+local S4 = THero:Section("TEAM")
+S4:Button({ Name = "Auto Equip & Arrange Best Team", Callback = function() Hub.DoEquip() end })
+S4:Button({ Name = "Auto Equip Best Gear on Heroes", Callback = function() Hub.DoGear("equip") end })
+S4:Button({ Name = "Auto Swap Best Gear to Current Team", Callback = function() Hub.DoGear("swap") end })
+S4:Button({ Name = "Auto Upgrade Team Heroes (scrolls)", Callback = function() Hub.DoUpgradeHeroes() end })
+S4:Button({ Name = "Auto Upgrade Equipped Gear", Callback = function() Hub.DoGear("upgrade") end })
+S4:Toggle({ Name = "Loop Hero Actions (every 60s)", Default = false,
+    Callback = function(v) Hub.Flags.HeroLoop = v end })
+
+-- ══════════════ 4. SUMMON & REWARDS ══════════════
+local TSum = UI:Tab("SUMMON & REWARD")
+local S5 = TSum:Section("SUMMON")
+S5:Toggle({ Name = "Auto Summon Hero", Default = false,
+    Callback = function(v) Hub.Flags.Summon = v end })
+S5:Dropdown({ Name = "Pull Type", Options = { "Single", "x10" }, Default = "Single",
+    Callback = function(v) Hub.Flags.Pull = (v == "x10") and 10 or 1 end })
+S5:Toggle({ Name = "Close Summon Animation Window", Default = true,
+    Callback = function(v) evFire("Setting", "opt", { "skipSummon", v }) end })
+local S6 = TSum:Section("REWARDS")
+S6:Toggle({ Name = "Auto Claim All Rewards", Default = false,
+    Callback = function(v) Hub.Flags.Claim = v end })
+S6:Toggle({ Name = "Auto Claim All Daily Missions", Default = false,
+    Callback = function(v) Hub.Flags.Daily = v end })
+S6:Button({ Name = "Claim Once Now", Callback = function() Hub.DoClaim() end })
+
+-- ══════════════ 5. CONFIG & REJOIN ══════════════
+local TCon = UI:Tab("CONFIG")
+local CFG_FILE = "2k_anime_pixel_legends.json"
+local KEY_MAP = { Story = "Story", NextStage = "NextStage", Dungeon = "Dungeon", Raid = "Raid", Rush = "Rush",
+    Elem = "Elem", WB = "WB", Dummy = "Dummy", Diff = "Diff", ChFrom = "ChFrom", Speed = "Speed",
+    NoCost = "NoCost", Invincible = "Invincible", Summon = "Summon", Pull = "Pull", Claim = "Claim",
+    Daily = "Daily", HeroLoop = "HeroLoop" }
+function Hub.SaveCfg()
+    local t = {}
+    for k in pairs(KEY_MAP) do t[k] = Hub.Flags[k] end
+    local ok, enc = pcall(function() return game:GetService("HttpService"):JSONEncode(t) end)
+    if not ok then return false end
+    Hub.cfg = enc
+    if writefile then pcall(writefile, CFG_FILE, enc) end
+    notify("CONFIG", "บันทึกแล้ว")
+    return true
+end
+function Hub.LoadCfg()
+    local raw = Hub.cfg
+    if (not raw) and readfile and isfile and isfile(CFG_FILE) then
+        pcall(function() raw = readfile(CFG_FILE) end)
+    end
+    if not raw then notify("CONFIG", "ไม่พบไฟล์ config"); return false end
+    local ok, t = pcall(function() return game:GetService("HttpService"):JSONDecode(raw) end)
+    if not ok or type(t) ~= "table" then notify("CONFIG", "config เสีย"); return false end
+    for k, v in pairs(t) do if KEY_MAP[k] then Hub.Flags[k] = v end end
+    Hub.ApplyFlags()
+    notify("CONFIG", "โหลดแล้ว (ค่าถูกใช้ใน loop ทันที)")
+    return true
+end
+function Hub.ApplyFlags()
+    evFire("Setting", "speed", Hub.Flags.Speed or 1)
+    evFire("Setting", "storyAuto", Hub.Flags.Story and true or false)
+    evFire("Setting", "raidAuto", Hub.Flags.Raid and true or false)
+    evFire("Setting", "opt", { "rushAuto", Hub.Flags.Rush and true or false })
+    evFire("Setting", "opt", { "skipSummon", true })
+end
+function Hub.Rejoin()
+    pcall(function()
+        if #Players:GetPlayers() <= 1 then
+            TPS:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP)
+        else
+            TPS:Teleport(game.PlaceId, LP)
+        end
+    end)
+end
+local S7 = TCon:Section("CONFIG")
+S7:Toggle({ Name = "Auto Save Config (every 60s)", Default = false, Callback = function(v) Hub.Flags.AutoSave = v end })
+S7:Toggle({ Name = "Auto Load Config (on start)", Default = false, Callback = function(v)
+    Hub.Flags.AutoLoad = v; if v then Hub.LoadCfg() end end })
+S7:Button({ Name = "Save Config", Callback = function() Hub.SaveCfg() end })
+S7:Button({ Name = "Load Config", Callback = function() Hub.LoadCfg() end })
+S7:Button({ Name = "Rejoin Server", Callback = function() Hub.Rejoin() end })
+S7:Toggle({ Name = "Auto Rejoin (on kick / death loop)", Default = false,
+    Callback = function(v) Hub.Flags.AutoRejoin = v end })
+S7:Button({ Name = "Probe Remotes (debug -> F9)", Callback = function()
+    for _, e in ipairs(Remotes:GetChildren()) do
+        if e:IsA("RemoteFunction") then
+            local ok, res = invoke(e, "x")
+            log(e.Name .. " -> " .. tostring(ok) .. " " .. tostring(type(res) == "table" and (res.msg or "?") or res))
+        end
+    end
+end })
+
+-- ══════════════ ACTIONS ══════════════
+function Hub.DoEquip()
+    for _, fn in ipairs({ "Arrange", "Best", "Auto", "EquipBest", "Team" }) do
+        if type(EquipMod[fn]) == "function" then
+            if pcall(EquipMod[fn], data()) then notify("TEAM", "จัดทีมผ่าน Equip." .. fn); return end
+        end
+    end
+    evFire("TeamSave")
+    smart(lvlRF, "lvl_best", { { "best" }, { "auto" }, { "equipbest" } })
+    notify("TEAM", "ส่งคำสั่งจัดทีมแล้ว")
+end
+function Hub.DoGear(kind)
+    if kind == "equip" then
+        smart(gearRF, "gear_equip", { { "equipbest" }, { "best" }, { "auto" } })
+    elseif kind == "swap" then
+        smart(gearRF, "gear_swap", { { "swap" }, { "swapbest" }, { "move" } })
+    else
+        smart(gearRF, "gear_up", { { "upgrade", "all" }, { "upgrade" }, { "up" } })
+    end
+end
+function Hub.DoUpgradeHeroes()
+    local d = data(); if not d then return end
+    local sc = d.scrolls or {}
+    for i = 1, 4 do
+        local key = d.team and d.team[i]
+        if key then
+            local small = tonumber(sc.s) or 0
+            local mid = tonumber(sc.m) or 0
+            if small > 0 then
+                local ok = invoke(lvlRF, "scroll", key, small, mid)
+                if not ok then invoke(lvlRF, "scroll", key, small, 0) end
+            end
+            task.wait(0.4)
+        end
+    end
+    notify("HERO", "อัพฮีโร่ในทีมแล้ว")
+end
+function Hub.DoClaim()
+    for _, a in ipairs({ "all", "daily", "missions", "quest", "allRewards", "claimall" }) do
+        if not Hub.Running then return end
+        pcall(function() claimRF:InvokeServer(a) end)
+        task.wait(0.12)
+    end
+    invoke(guildRF, "claim")
+end
+
+-- ══════════════ LOOPS ══════════════
+-- STORY
+task.spawn(function()
+    while Hub.Running do
+        if Hub.Flags.Story and storyRF then
+            pcall(function()
+                local diff = Hub.Flags.Diff or 1
+                local stage = Hub.Flags.Infinite and 0 or chStage(Hub.Flags.ChFrom or 1)
+                local now = os.clock()
+                if (Hub.st.lastStory or 0) + (Hub.Flags.Restart or 20) <= now then
+                    Hub.st.lastStory = now
+                    local ok = invoke(storyRF, "next")
+                    if not ok then ok = invoke(storyRF, "retry") end
+                    if not ok then
+                        local ok2, res = invoke(storyRF, "start", stage, diff)
+                        log("story start " .. tostring(stage) .. " d" .. tostring(diff) .. " -> " .. tostring(ok2)
+                            .. (type(res) == "table" and (" " .. tostring(res.msg or "")) or ""))
+                    end
+                end
+            end)
+        end
+        task.wait(1)
+    end
+end)
+
+-- DUNGEON
+task.spawn(function()
+    while Hub.Running do
+        if Hub.Flags.Dungeon then
+            pcall(function()
+                local ok = smart(dungRF, "dung_enter", { { "solo", nil }, { "solo" }, { "open", nil }, { "open" } })
+                task.wait(1.2)
+                smart(dungRF, "dung_begin", { { "begin", nil }, { "begin" } })
+                for i = 1, 3 do
+                    invoke(dungRF, "pick", i)
+                    task.wait(0.15)
+                end
+                for i = 1, 3 do
+                    invoke(dungRF, "weapon", i)
+                    task.wait(0.15)
+                end
+                for i = 1, 3 do
+                    invoke(dungRF, "boon", i)
+                    task.wait(0.15)
+                end
+            end)
+            task.wait(3)
+        else
+            task.wait(1)
+        end
+    end
+end)
+
+-- RAID / RUSH / ELEM / WB / DUMMY
+task.spawn(function()
+    while Hub.Running do
+        pcall(function()
+            if Hub.Flags.Raid and raidRF then
+                evFire("Setting", "raidAuto", true)
+                smart(raidRF, "raid_start", { { "start", Hub.Flags.Diff or 1 }, { "start" }, { "solo" }, { "open" } })
+            end
+            if Hub.Flags.Rush and rushRF then
+                evFire("Setting", "opt", { "rushAuto", true })
+                smart(rushRF, "rush_start", { { "start", 1 }, { "start" }, { "solo" } })
+            end
+            if Hub.Flags.Elem and elemRF then
+                smart(elemRF, "elem_start", { { "start", 1 }, { "start" }, { "auto" } })
+            end
+            if Hub.Flags.WB and wbRF then
+                smart(wbRF, "wb_start", { { "start" }, { "join" }, { "solo" } })
+                invoke(wbRF, "openbag")
+            end
+            if Hub.Flags.Dummy then invoke(socialRF, "dummy") end
+        end)
+        task.wait(5)
+    end
+end)
+
+-- SUMMON
+task.spawn(function()
+    while Hub.Running do
+        if Hub.Flags.Summon and rollRF then
+            pcall(function()
+                evFire("Setting", "opt", { "skipSummon", true })
+                local n = Hub.Flags.Pull or 1
+                local ok = smart(rollRF, "roll" .. n, {
+                    { "roll", n }, { "roll", tostring(n) }, { "summon", n }, { n }, { tostring(n) }, { "roll" }
+                })
+                if ok then Hub.st.rolls = (Hub.st.rolls or 0) + 1 end
+            end)
+            task.wait(1.2)
+        else
+            task.wait(1)
+        end
+    end
+end)
+
+-- CLAIM
+task.spawn(function()
+    while Hub.Running do
+        if Hub.Flags.Claim or Hub.Flags.Daily then Hub.DoClaim() end
+        task.wait(Hub.Flags.Daily and 30 or 45)
+    end
+end)
+
+-- HERO / GEAR LOOP
+task.spawn(function()
+    while Hub.Running do
+        if Hub.Flags.HeroLoop then
+            pcall(function()
+                Hub.DoEquip()
+                Hub.DoGear("equip")
+                Hub.DoGear("swap")
+                Hub.DoUpgradeHeroes()
+                Hub.DoGear("upgrade")
+            end)
+        end
+        task.wait(60)
+    end
+end)
+
+-- COMBAT CLIENT PATCH (no cost / invincible)
+task.spawn(function()
+    while Hub.Running do
+        if Hub.Flags.NoCost or Hub.Flags.Invincible then
+            pcall(function()
+                if Hub.Flags.NoCost then
+                    evFire("Setting", "opt", { "nocost", true })
+                    local n = 0
+                    for _, v in ipairs(getgc(true)) do
+                        n = n + 1; if n > 200000 then break end
+                        if type(v) == "table" then
+                            for k, val in pairs(v) do
+                                if type(val) == "number" and (k == "cost" or k == "Cost" or k == "energy" or k == "Energy") then
+                                    v[k] = 0
+                                end
+                            end
+                        end
+                    end
+                end
+                if Hub.Flags.Invincible then
+                    evFire("Setting", "opt", { "invincible", true })
+                    local ch = LP.Character
+                    local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+                    if hum then hum.MaxHealth = math.huge; hum.Health = math.huge end
+                end
+            end)
+        end
+        task.wait(2)
+    end
+end)
+
+-- AUTOSAVE / REJOIN
+task.spawn(function()
+    while Hub.Running do
+        if Hub.Flags.AutoSave then pcall(Hub.SaveCfg) end
+        task.wait(60)
+    end
+end)
+LP.Idled:Connect(function()
+    pcall(function() game:GetService("VirtualUser"):CaptureController() end)
+    pcall(function
