@@ -1,0 +1,218 @@
+
+-- NANTACHAI HUB | Blue Edition
+-- UI Framework for Roblox Delta
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local Player = Players.LocalPlayer
+
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "NantachaiHub"
+GUI.ResetOnSpawn = false
+GUI.Parent = game:GetService("CoreGui")
+
+local Main = Instance.new("Frame")
+Main.Size = UDim2.new(0, 540, 0, 340)
+Main.Position = UDim2.new(0.5, -270, 0.5, -170)
+Main.BackgroundColor3 = Color3.fromRGB(12, 20, 35)
+Main.BackgroundTransparency = 0.08
+Main.Parent = GUI
+
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 14)
+
+local Stroke = Instance.new("UIStroke", Main)
+Stroke.Color = Color3.fromRGB(35, 160, 255)
+Stroke.Thickness = 1.5
+
+local Top = Instance.new("Frame")
+Top.Size = UDim2.new(1, 0, 0, 48)
+Top.BackgroundColor3 = Color3.fromRGB(15, 65, 115)
+Top.Parent = Main
+Instance.new("UICorner", Top).CornerRadius = UDim.new(0, 14)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -100, 1, 0)
+Title.Position = UDim2.new(0, 16, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "◆  NANTACHAI HUB"
+Title.TextColor3 = Color3.fromRGB(100, 205, 255)
+Title.TextSize = 19
+Title.Font = Enum.Font.GothamBold
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = Top
+
+local Close = Instance.new("TextButton")
+Close.Size = UDim2.new(0, 35, 0, 30)
+Close.Position = UDim2.new(1, -45, 0, 9)
+Close.BackgroundColor3 = Color3.fromRGB(30, 120, 190)
+Close.Text = "×"
+Close.TextColor3 = Color3.new(1,1,1)
+Close.TextSize = 22
+Close.Parent = Top
+Instance.new("UICorner", Close).CornerRadius = UDim.new(0, 8)
+
+Close.MouseButton1Click:Connect(function()
+    GUI:Destroy()
+end)
+
+-- Sidebar
+local Sidebar = Instance.new("Frame")
+Sidebar.Size = UDim2.new(0, 125, 1, -65)
+Sidebar.Position = UDim2.new(0, 8, 0, 55)
+Sidebar.BackgroundColor3 = Color3.fromRGB(17, 31, 49)
+Sidebar.Parent = Main
+Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 10)
+
+local Content = Instance.new("Frame")
+Content.Size = UDim2.new(1, -150, 1, -65)
+Content.Position = UDim2.new(0, 140, 0, 55)
+Content.BackgroundColor3 = Color3.fromRGB(18, 29, 45)
+Content.Parent = Main
+Instance.new("UICorner", Content).CornerRadius = UDim.new(0, 10)
+
+local Pages = {}
+
+local function NewPage(name)
+    local Page = Instance.new("ScrollingFrame")
+    Page.Size = UDim2.new(1, -12, 1, -12)
+    Page.Position = UDim2.new(0, 6, 0, 6)
+    Page.BackgroundTransparency = 1
+    Page.ScrollBarThickness = 3
+    Page.ScrollBarImageColor3 = Color3.fromRGB(40, 170, 255)
+    Page.Visible = false
+    Page.Parent = Content
+
+    local Layout = Instance.new("UIListLayout")
+    Layout.Padding = UDim.new(0, 8)
+    Layout.Parent = Page
+
+    Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        Page.CanvasSize = UDim2.new(0, 0, 0, Layout.AbsoluteContentSize.Y + 10)
+    end)
+
+    Pages[name] = Page
+    return Page
+end
+
+local function AddToggle(Page, text)
+    local Button = Instance.new("TextButton")
+    Button.Size = UDim2.new(1, -5, 0, 43)
+    Button.BackgroundColor3 = Color3.fromRGB(27, 43, 63)
+    Button.Text = ""
+    Button.Parent = Page
+    Instance.new("UICorner", Button).CornerRadius = UDim.new(0, 8)
+
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(0.7, 0, 1, 0)
+    Label.Position = UDim2.new(0, 12, 0, 0)
+    Label.BackgroundTransparency = 1
+    Label.Text = text
+    Label.TextColor3 = Color3.fromRGB(225, 240, 255)
+    Label.TextSize = 13
+    Label.Font = Enum.Font.Gotham
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.Parent = Button
+
+    local Enabled = false
+
+    local Switch = Instance.new("Frame")
+    Switch.Size = UDim2.new(0, 35, 0, 19)
+    Switch.Position = UDim2.new(1, -48, 0.5, -9)
+    Switch.BackgroundColor3 = Color3.fromRGB(65, 75, 90)
+    Switch.Parent = Button
+    Instance.new("UICorner", Switch).CornerRadius = UDim.new(1, 0)
+
+    local Dot = Instance.new("Frame")
+    Dot.Size = UDim2.new(0, 15, 0, 15)
+    Dot.Position = UDim2.new(0, 2, 0.5, -7)
+    Dot.BackgroundColor3 = Color3.new(1,1,1)
+    Dot.Parent = Switch
+    Instance.new("UICorner", Dot).CornerRadius = UDim.new(1, 0)
+
+    Button.MouseButton1Click:Connect(function()
+        Enabled = not Enabled
+
+        TweenService:Create(Switch, TweenInfo.new(0.2), {
+            BackgroundColor3 = Enabled
+                and Color3.fromRGB(25, 160, 255)
+                or Color3.fromRGB(65, 75, 90)
+        }):Play()
+
+        TweenService:Create(Dot, TweenInfo.new(0.2), {
+            Position = Enabled
+                and UDim2.new(0, 18, 0.5, -7)
+                or UDim2.new(0, 2, 0.5, -7)
+        }):Play()
+    end)
+end
+
+local Names = {"MAIN", "FARM", "PETS", "SETTINGS"}
+
+for _, Name in ipairs(Names) do
+    local Page = NewPage(Name)
+
+    local Tab = Instance.new("TextButton")
+    Tab.Size = UDim2.new(1, -12, 0, 42)
+    Tab.Position = UDim2.new(0, 6, 0, 6 + (_ - 1) * 48)
+    Tab.BackgroundColor3 = Color3.fromRGB(24, 48, 75)
+    Tab.Text = Name
+    Tab.TextColor3 = Color3.fromRGB(150, 215, 255)
+    Tab.TextSize = 13
+    Tab.Font = Enum.Font.GothamBold
+    Tab.Parent = Sidebar
+    Instance.new("UICorner", Tab).CornerRadius = UDim.new(0, 8)
+
+    Tab.MouseButton1Click:Connect(function()
+        for _, P in pairs(Pages) do
+            P.Visible = false
+        end
+        Page.Visible = true
+    end)
+
+    if Name == "MAIN" then
+        AddToggle(Page, "Show Status")
+        AddToggle(Page, "Auto Settings")
+    elseif Name == "FARM" then
+        AddToggle(Page, "Farm Option 1")
+        AddToggle(Page, "Farm Option 2")
+    elseif Name == "PETS" then
+        AddToggle(Page, "Pet Option 1")
+    else
+        AddToggle(Page, "UI Effects")
+        AddToggle(Page, "Show Notifications")
+    end
+end
+
+Pages.MAIN.Visible = true
+
+-- Drag window
+local Dragging, DragStart, StartPos
+
+Top.InputBegan:Connect(function(Input)
+    if Input.UserInputType == Enum.UserInputType.MouseButton1
+    or Input.UserInputType == Enum.UserInputType.Touch then
+        Dragging = true
+        DragStart = Input.Position
+        StartPos = Main.Position
+    end
+end)
+
+UIS.InputChanged:Connect(function(Input)
+    if Dragging and (Input.UserInputType == Enum.UserInputType.MouseMovement
+    or Input.UserInputType == Enum.UserInputType.Touch) then
+        local Delta = Input.Position - DragStart
+        Main.Position = UDim2.new(
+            StartPos.X.Scale, StartPos.X.Offset + Delta.X,
+            StartPos.Y.Scale, StartPos.Y.Offset + Delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(Input)
+    if Input.UserInputType == Enum.UserInputType.MouseButton1
+    or Input.UserInputType == Enum.UserInputType.Touch then
+        Dragging = false
+    end
+end)
